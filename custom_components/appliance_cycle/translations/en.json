@@ -159,6 +159,15 @@
             "program": {
                 "name": "Program"
             },
+            "phase": {
+                "name": "Phase",
+                "state": {
+                    "prewash": "Pre-wash",
+                    "wash": "Wash",
+                    "rinse": "Rinse",
+                    "drying": "Drying"
+                }
+            },
             "remaining_time": {
                 "name": "Remaining time"
             },

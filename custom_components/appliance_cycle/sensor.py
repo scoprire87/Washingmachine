@@ -17,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import ApplianceConfigEntry
 from .const import STATUS_ACTIVE, STATUS_FINISHED, STATUS_IDLE, STATUS_RUNNING
+from .engine import PHASES
 from .entity import ApplianceEntity
 from .monitor import ApplianceMonitor
 
@@ -54,6 +55,12 @@ SENSORS: tuple[ApplianceSensorDescription, ...] = (
             "confidence": m.confidence if m.status == STATUS_RUNNING else None,
             "known_programs": m.programs,
         },
+    ),
+    ApplianceSensorDescription(
+        key="phase",
+        device_class=SensorDeviceClass.ENUM,
+        options=PHASES,
+        value=lambda m: m.phase if m.status in (STATUS_ACTIVE, STATUS_RUNNING) else None,
     ),
     ApplianceSensorDescription(
         key="remaining_time",

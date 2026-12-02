@@ -586,3 +586,81 @@ def parse_durations_text(text: str) -> dict[str, float]:
         except ValueError as err:
             raise ValueError(f"line {number}: {raw!r}") from err
     return durations
+
+
+# ---------------------------------------------------------------------------
+# Phases of a dishwasher cycle
+# ---------------------------------------------------------------------------
+
+PHASE_PREWASH = "prewash"
+PHASE_WASH = "wash"
+PHASE_RINSE = "rinse"
+PHASE_DRYING = "drying"
+PHASES = [PHASE_PREWASH, PHASE_WASH, PHASE_RINSE, PHASE_DRYING]
+
+# Heater on (W); heatings closer than HEAT_GAP belong to the same group.
+HEAT_POWER = 800.0
+HEAT_GAP = 6 * 60
+# A heating group that starts this long after the previous one, or after this
+# fraction of the expected duration, is the final (rinse) heating.
+RINSE_GAP = 20 * 60
+RINSE_FRACTION = 0.5
+# Drying: below DRYING_POWER (no pump; 0-3 W, or the ~15 W fan) for
+# DRYING_AFTER seconds, once the rinse started or late enough in the cycle.
+DRYING_POWER = 25.0
+DRYING_AFTER = 3 * 60
+DRYING_FRACTION = 0.6
+
+
+def cycle_phase(
+    samples: Sequence[tuple[float, float]],
+    start: float,
+    now: float,
+    total: float | None = None,
+) -> str:
+    """Phase of a dishwasher cycle from its power readings.
+
+    Calibrated on real logs: a cold pre-wash with the circulation pump
+    (~45 W), the main wash with one or more heatings (~1.9 kW), the rinse with
+    the final heatings after a long circulation, then the drying at 0-3 W
+    (and a ~15 W fan). ``total`` is the expected duration in seconds, if known.
+    """
+    episodes: list[list[float]] = []
+    heating: list[float] | None = None
+    low_since: float | None = None
+    for t, power in samples:
+        if t > now:
+            break
+        if power >= HEAT_POWER and heating is None:
+            heating = [t, t]
+        elif power < HEAT_POWER and heating is not None:
+            heating[1] = t
+            episodes.append(heating)
+            heating = None
+        if power < DRYING_POWER:
+            low_since = t if low_since is None else low_since
+        else:
+            low_since = None
+    if heating is not None:
+        heating[1] = now
+        episodes.append(heating)
+    groups: list[list[float]] = []
+    for begin, end in episodes:
+        if groups and begin - groups[-1][1] < HEAT_GAP:
+            groups[-1][1] = end
+        else:
+            groups.append([begin, end])
+    if not groups:
+        return PHASE_PREWASH
+    rinse = any(
+        groups[i][0] - groups[i - 1][1] >= RINSE_GAP
+        or (total is not None and groups[i][0] - start >= RINSE_FRACTION * total)
+        for i in range(1, len(groups))
+    )
+    if (
+        low_since is not None
+        and now - low_since >= DRYING_AFTER
+        and (rinse or (total is not None and now - start >= DRYING_FRACTION * total))
+    ):
+        return PHASE_DRYING
+    return PHASE_RINSE if rinse else PHASE_WASH
