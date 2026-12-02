@@ -61,12 +61,15 @@ from .engine import (
     BIN_SECONDS,
     IDLE,
     PENDING,
+    PHASE_PREWASH,
+    PHASES,
     RUNNING,
     Cycle,
     CycleDetector,
     Profile,
     ProgramMatcher,
     classify,
+    cycle_phase,
     detect_cycles,
     energy_wh,
     estimate,
@@ -197,6 +200,7 @@ class ApplianceMonitor:
         self.progress: float | None = None  # %
         self.energy: float | None = None  # Wh of the current (or last) cycle
         self.power: float | None = None  # W, last reading of the power sensor
+        self.phase: str | None = None  # one of engine.PHASES while working
         self._started_before_active: datetime | None = None
         self._replay_start: float | None = None
         # program with a display duration recognised in the running cycle
@@ -404,6 +408,7 @@ class ApplianceMonitor:
         if self.status == STATUS_ACTIVE and detector.state == IDLE:
             # only display or door: it never became a cycle
             self.status = STATUS_IDLE
+            self.phase = None
             self.started = self._started_before_active
             return
         if detector.state != PENDING or detector.cycle is None:
@@ -411,6 +416,7 @@ class ApplianceMonitor:
         if self.status == STATUS_IDLE:
             self._started_before_active = self.started
             self.status = STATUS_ACTIVE
+            self.phase = PHASE_PREWASH
             self.started = dt_util.utc_from_timestamp(detector.cycle.start)
             self.program = None
             self.confidence = 0.0
@@ -440,6 +446,7 @@ class ApplianceMonitor:
         self._kept_program = None
         self._user_program = None
         self._user_total = None
+        self.phase = PHASE_PREWASH
         self._notified_soon = False
         if self._live:
             self.hass.bus.async_fire(
@@ -460,6 +467,7 @@ class ApplianceMonitor:
 
         elapsed = now - cycle.start
         self.energy = energy_wh(cycle.samples, cycle.start, now)
+        self._update_phase(cycle, now, elapsed)
         remaining, program, confidence = estimate(self._matcher.matches())
         if self._user_program is not None:
             # named by the user: it wins over the recognition
@@ -543,6 +551,7 @@ class ApplianceMonitor:
             self.program = None
             self.confidence = 0.0
             self.remaining = self.end_time = self.progress = None
+            self.phase = None
             self._matcher = None
             return
         profile = cycle.profile()
@@ -552,6 +561,7 @@ class ApplianceMonitor:
         is_new = program not in known and bool(_AUTO_NAME.match(program))
         asked = self._asked_cycle == cycle.start
         self.status = STATUS_FINISHED
+        self.phase = None
         self.program = program
         self.confidence = 1.0
         self.remaining = 0.0
@@ -656,6 +666,17 @@ class ApplianceMonitor:
                 info["display"] = round(display / 60)
             result[name] = info
         return result
+
+    @callback
+    def _update_phase(self, cycle: Cycle, now: float, elapsed: float) -> None:
+        """Phase of the running cycle; it only moves forward."""
+        program = self._user_program or self._kept_program or self.program
+        total = self._cycle_display(program)
+        if total is None and self.remaining is not None:
+            total = elapsed + self.remaining
+        phase = cycle_phase(cycle.samples, cycle.start, now, total)
+        if self.phase is None or PHASES.index(phase) > PHASES.index(self.phase):
+            self.phase = phase
 
     def _cycle_display(self, program: str | None) -> float | None:
         """Display duration for the running cycle: the user's answer wins."""

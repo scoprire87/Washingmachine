@@ -75,6 +75,7 @@ running; most smart plugs do.
 | `binary_sensor.<name>_running` | on while a cycle is running and while the appliance draws power (`active`) |
 | `sensor.<name>_status` | `idle`, `active` (drawing power but no confirmed cycle yet, e.g. pre-wash), `running`, `finished`; attributes `power`, `started`, `last_cycle` |
 | `sensor.<name>_program` | recognised program; attributes `confidence`, `known_programs` |
+| `sensor.<name>_phase` | cycle phase: `prewash`, `wash`, `rinse`, `drying` |
 | `sensor.<name>_remaining_time` | minutes to the end |
 | `sensor.<name>_estimated_end` | timestamp of the estimated end |
 | `sensor.<name>_progress` | % of the cycle |
@@ -91,6 +92,12 @@ For dishwashers the default idle power is 1 W: after the last heating the
 program goes on for up to ~2 hours of drying (fan ~15 W, then readings
 alternating between 0 and 2 W) and ends when the display says so. With a
 higher threshold (e.g. 4 W) the drying is left out of the cycle.
+
+**Phases.** While the cycle runs the *Phase* sensor tells where it is, from
+the power: *pre-wash* (pump only, before the first heating), *wash* (from the
+first heating), *rinse* (from the final heatings, which come after a long
+circulation or past half of the expected duration), *drying* (once the power
+stays below 25 W after the rinse). The phase only moves forward.
 
 **Learning.** Every finished cycle is stored as a power profile. Cycles with
 the same profile are grouped into one program (`Program 1`, `Program 2`, ...).

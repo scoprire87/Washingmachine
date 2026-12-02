@@ -75,6 +75,7 @@ l'elettrodomestico lavora; la maggior parte delle prese smart lo fa.
 | `binary_sensor.<nome>_running` | acceso durante il ciclo e mentre l'elettrodomestico assorbe potenza (`active`) |
 | `sensor.<nome>_status` | `idle`, `active` (assorbe potenza ma il ciclo non è ancora confermato, es. prelavaggio), `running`, `finished`; attributi `power`, `started`, `last_cycle` |
 | `sensor.<nome>_program` | programma riconosciuto; attributi `confidence`, `known_programs` |
+| `sensor.<nome>_phase` | fase del lavaggio: `prewash` (prelavaggio), `wash` (lavaggio), `rinse` (risciacquo), `drying` (asciugatura) |
 | `sensor.<nome>_remaining_time` | minuti alla fine |
 | `sensor.<nome>_estimated_end` | ora di fine stimata |
 | `sensor.<nome>_progress` | % del ciclo |
@@ -93,6 +94,13 @@ Per la lavastoviglie la potenza a riposo predefinita è 1 W: dopo l'ultimo
 riscaldamento il programma continua fino a ~2 ore con l'asciugatura (ventola
 ~15 W, poi letture che alternano 0 e 2 W) e finisce quando lo indica il
 display. Con soglie più alte (es. 4 W) l'asciugatura resta fuori dal ciclo.
+
+**Fasi.** Durante il lavaggio il sensore *Fase* indica a che punto è il ciclo,
+ricavandolo dalla potenza: *prelavaggio* (solo pompa, prima del primo
+riscaldamento), *lavaggio* (dal primo riscaldamento), *risciacquo* (dai
+riscaldamenti finali, che arrivano dopo una lunga circolazione o oltre metà
+della durata prevista), *asciugatura* (da quando la potenza resta sotto i 25 W
+dopo il risciacquo). La fase va solo avanti.
 
 **Apprendimento.** Ogni ciclo terminato viene salvato come profilo di
 consumo. Cicli con lo stesso profilo formano un programma (`Programma 1`,
